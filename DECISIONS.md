@@ -70,3 +70,53 @@
 - **Chosen:** accepted as proposed
 - **Why:** _pending_
 - **Trade-off accepted:** _pending_
+
+---
+
+## D4 — Image tags and CPU architecture
+
+- **Date / phase:** 2026-12-01 / 1
+- **Context:** Images are pushed to Docker Hub. The development machine is arm64; many other computers are amd64.
+- **Options, tags** (each also adds `latest`):
+  1. Jenkins build number.
+  2. Git short commit SHA.
+  3. Both, for example `12-a1b2c3d`.
+- **Options, CPU architecture:**
+  1. arm64 only (native build).
+  2. arm64 and amd64, using `buildx`.
+- **AI recommended:** tags 3. Architecture 1 for now, and try 2 if all jobs pass.
+- **Chosen:** tags 3, architecture 1
+- **Why:** _pending_
+- **Trade-off accepted:** _pending_
+
+---
+
+## D5 — How the app gets access to the Docker socket
+
+- **Date / phase:** 2026-12-01 / 1
+- **Context:** The app lists running containers through `/var/run/docker.sock`. Access to this socket is close to root access on the Docker host, and mounting it read-only does not limit API calls. Checked on this machine: inside a container the socket is `0:0`, mode `660`.
+- **Options:**
+  - A: run the app as root.
+  - B: run as a normal user and add the socket's group at run time (`--group-add`).
+  - C: use a `docker-socket-proxy` container that allows only selected API calls.
+- **AI recommended:** B, and name C in the README as the better choice for production.
+- **Chosen:** B
+- **Consequences:** The group is not written into the image, so every run command (including Job 3) must pass `--group-add`. On this machine the value is `0` (the root group). B does not limit what the app can do through the Docker API.
+- **Why:** _pending_
+- **Trade-off accepted:** _pending_
+
+---
+
+## D14 — Response of `GET /containers`
+
+- **Date / phase:** 2026-12-01 / 1
+- **Context:** The parsing code was started by hand and then handed to the AI, because writing it was less important to learn. Requirement for the source IP: report the first node in the chain (the original caller), not the proxy.
+- **Options, container fields:**
+  1. The fields of the first draft, including `Command` and `Labels`.
+  2. Leave out `Command` and `Labels`, because they can hold secrets.
+- **Source IP:** behind a proxy, the app's connection comes from the proxy, so the caller's address can only arrive in a header. The app returns three values side by side: `X-Real-IP` (as `client_ip_per_proxy`), the raw `X-Forwarded-For`, and the connection address (as `connection_from`).
+- **AI recommended:** fields 2, and all three address values.
+- **Chosen:** fields 2, and all three address values
+- **Open:** what Nginx puts in these headers, and so what counts as the "first node", is decided in the Nginx phase.
+- **Why:** _pending_
+- **Trade-off accepted:** _pending_
