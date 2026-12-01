@@ -245,6 +245,8 @@
   - CPU trigger: `Utilization`, 100 (percent of the request)
 - **AI recommended:** only for two values. For the CPU target, 100 (the options were 50, 100 and 200). For the protocol, `http`, so that messages being processed are counted. The other values were chosen by hand.
 - **First test result:** an idle consumer with an empty queue was scaled to 0 within 3 s of creating the `ScaledObject`, not after the cooldown. With 0 pods and one message, a pod started about 6 s later and the task finished after 8 s.
+- **Queue test (100 light messages):** pods went 0 → 1 → 5 → 10 within about 35 s (the default HPA rule adds at most 4 pods or 100% per 15 s). The queue was empty after about 65 s. The pods then went 10 → 9 → 1 about 190 to 200 s after sending, and to 0 at about 263 s, which is the last active time plus the 200 s cooldown. CPU stayed near 1%.
+- **CPU test (20 heavy messages, 5 s of CPU each):** the queue trigger asked for 4 pods. The CPU trigger then asked for 8 and 10, with each pod at about 500% of its request. The CPU-driven step came about 30 s after the queue-driven step, because the HPA had no CPU value for the new pods at first, and the last step came after the queue was empty.
 - **Why** (my words from the chat, with the final numbers):
   - Polling every 10 seconds: to see the changes quickly, but not so quickly that we couldn't follow them.
   - Cooldown of 200 seconds: waiting about 3 minutes and 20 seconds to see the scale to zero is fine.
