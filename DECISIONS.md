@@ -120,3 +120,33 @@
 - **Open:** what Nginx puts in these headers, and so what counts as the "first node", is decided in the Nginx phase.
 - **Why:** _pending_
 - **Trade-off accepted:** _pending_
+
+---
+
+## D15 — How Nginx gets the app's address
+
+- **Date / phase:** 2026-12-01 / 2
+- **Context:** Nginx forwards requests to the app container. The address is needed in the Nginx config.
+- **Options:**
+  1. Write `app:5000` in the config.
+  2. Use `${APP_UPSTREAM}` in a config template, with `app:5000` as the default in the Dockerfile.
+- **AI recommended:** 2
+- **Chosen:** 2
+- **Why:** _pending_
+- **Trade-off accepted:** _pending_
+
+---
+
+## D16 — The headers Nginx sends to the app
+
+- **Date / phase:** 2026-12-01 / 2
+- **Context:** Closes the open point in D14. Nginx must add the source IP to the request headers (R2). The header lines were written by hand as an exercise.
+- **Options for `X-Forwarded-For`:**
+  1. Append (`$proxy_add_x_forwarded_for`): keeps what the caller sent and adds the address Nginx sees.
+  2. Overwrite (`$remote_addr`): keeps only the address Nginx sees.
+- **First version (fill-in):** `Host $host`, `X-Real-IP $remote_addr`, and option 1 for `X-Forwarded-For`. No recommendation was given before it was written.
+- **AI recommended (after the test):** 1
+- **Chosen:** 1
+- **Test result:** the caller sent `X-Forwarded-For: 1.2.3.4` and `X-Real-IP: 6.6.6.6`. The app received `X-Real-IP: 192.168.107.1` (the network gateway) and `X-Forwarded-For: 1.2.3.4, 192.168.107.1`.
+- **Why:** _pending_
+- **Trade-off accepted:** _pending_
