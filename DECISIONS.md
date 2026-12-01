@@ -198,3 +198,58 @@
 - **Consequence:** until that part is added, KEDA scales only the application. The README must explain why the broker is not autoscaled.
 - **Why:** I think it's better to do B, because this is how I understand what the reviewer said, including scenarios like a CPU spike or a lot of requests to the app.
 - **Trade-off accepted:** _pending_
+
+---
+
+## D18 — How RabbitMQ is installed
+
+- **Date / phase:** 2026-12-01 / 4
+- **Context:** An earlier recommendation was to install with the RabbitMQ Cluster Operator. A check of its release (v2.23.3) then showed that it also requires `cert-manager`.
+- **Options:**
+  1. The official image with our own Kubernetes files.
+  2. The RabbitMQ Cluster Operator, plus `cert-manager`.
+- **AI recommended:** 1. It replaces the earlier operator recommendation.
+- **Chosen:** 1
+- **Note:** switching a single plain node off and on with KEDA is expected to work, but it has not been tested, and the operator documentation does not cover it.
+- **Why:** _pending_
+- **Trade-off accepted:** _pending_
+
+---
+
+## D9 — How load is created
+
+- **Date / phase:** 2026-12-01 / 4
+- **Context:** The tests need many light messages (queue signal) and a few CPU-heavy ones (CPU signal). One goal is to show "a lot of requests".
+- **Options:**
+  - A: a script on the Mac that publishes to the queue through `port-forward`.
+  - B: a Kubernetes Job that publishes messages.
+  - C: a producer web service that turns each HTTP request into one message.
+- **AI recommended:** B
+- **Chosen:** C. In my words: "We can do an app where each request creates a message in the queue."
+- **Consequence:** the producer runs as one fixed replica without a `ScaledObject`. KEDA scales the consumer, using the queue length and the consumer's own CPU (see D7).
+- **Why:** _pending_
+- **Trade-off accepted:** _pending_
+
+---
+
+## D8 — Scaling settings of the consumer
+
+- **Date / phase:** 2026-12-01 / 4
+- **Context:** One `ScaledObject` on the consumer with two triggers: the queue length and the consumer's own CPU. The consumer requests `100m` CPU and is limited to `500m`.
+- **Chosen values** (written by hand in `k8s/manifests/40-scaledobject.yaml`):
+  - `pollingInterval`: 10 s
+  - `cooldownPeriod`: 200 s
+  - `minReplicaCount`: 0, `maxReplicaCount`: 10
+  - HPA scale-down `stabilizationWindowSeconds`: 150 s
+  - Queue trigger: `http` protocol, `QueueLength` mode, 5 messages per pod
+  - CPU trigger: `Utilization`, 100 (percent of the request)
+- **AI recommended:** only for two values. For the CPU target, 100 (the options were 50, 100 and 200). For the protocol, `http`, so that messages being processed are counted. The other values were chosen by hand.
+- **First test result:** an idle consumer with an empty queue was scaled to 0 within 3 s of creating the `ScaledObject`, not after the cooldown. With 0 pods and one message, a pod started about 6 s later and the task finished after 8 s.
+- **Why** (my words from the chat, with the final numbers):
+  - Polling every 10 seconds: to see the changes quickly, but not so quickly that we couldn't follow them.
+  - Cooldown of 200 seconds: waiting about 3 minutes and 20 seconds to see the scale to zero is fine.
+  - Minimum 0 and maximum 10: sensible, considering that this runs on my Mac.
+  - Queue target of 5 messages per pod: I want to show the effect of scaling up and down quickly, without many messages. With 5 messages per pod we see the impact quickly.
+  - CPU: we want to measure both the queue length and the CPU, because it makes sense that the limit is 500% of the request.
+  - Scale-down window of 150 seconds: shorter than the cooldown, to see time pass between the scale-down and the cooldown period.
+- **Trade-off accepted:** _pending_

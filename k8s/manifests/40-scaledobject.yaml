@@ -1,0 +1,43 @@
+# TriggerAuthentication: tells KEDA where to read the RabbitMQ login.
+# The password stays in the Kubernetes Secret and is not written in this file.
+apiVersion: keda.sh/v1alpha1
+kind: TriggerAuthentication
+metadata:
+  name: rabbitmq-auth
+  namespace: keda-demo
+spec:
+  secretTargetRef:
+    - parameter: host        # which trigger setting KEDA fills from the Secret
+      name: rabbitmq-credentials             # the name of the Secret
+      key: http-url              # one of: username, password, amqp-url, http-url
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: consumer
+  namespace: keda-demo
+spec:
+  scaleTargetRef:
+    name: consumer               # which Deployment KEDA scales
+  pollingInterval: 10      # seconds
+  cooldownPeriod: 200       # seconds
+  minReplicaCount: 0
+  maxReplicaCount: 10
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleDown:
+          stabilizationWindowSeconds: 150
+  triggers:
+    - type: rabbitmq
+      metadata:
+        protocol: http       # amqp or http
+        queueName: tasks      # the queue the app uses
+        mode: QueueLength           # what is measured, for example QueueLength or MessageRate
+        value: "5"        # the target for one pod (keep the quotes)
+      authenticationRef:
+        name: rabbitmq-auth           # which TriggerAuthentication to use
+    - type: cpu
+      metricType: Utilization       # Utilization (percent of the request) or AverageValue (an amount)
+      metadata:
+        value: "100"        # keep the quotes

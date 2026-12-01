@@ -1,0 +1,56 @@
+# One fixed replica. KEDA does not scale the producer.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: producer
+  namespace: keda-demo
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: producer
+  template:
+    metadata:
+      labels:
+        app: producer
+    spec:
+      containers:
+        - name: producer
+          # Local image. OrbStack's Kubernetes uses the same image store as Docker.
+          image: keda-worker:dev
+          imagePullPolicy: IfNotPresent
+          command: ["gunicorn", "--bind", "0.0.0.0:8000", "--workers", "2", "--no-control-socket", "producer:app"]
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            - name: AMQP_URL
+              valueFrom:
+                secretKeyRef:
+                  name: rabbitmq-credentials
+                  key: amqp-url
+          readinessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: 100m
+              memory: 64Mi
+            limits:
+              memory: 192Mi
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: producer
+  namespace: keda-demo
+spec:
+  selector:
+    app: producer
+  ports:
+    - name: http
+      port: 8000

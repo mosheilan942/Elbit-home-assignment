@@ -1,0 +1,40 @@
+# No "replicas" line: KEDA owns the number of pods, and applying this file again
+# must not reset it.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: consumer
+  namespace: keda-demo
+spec:
+  selector:
+    matchLabels:
+      app: consumer
+  template:
+    metadata:
+      labels:
+        app: consumer
+    spec:
+      # Longer than the longest task (10 s wait + 5 s of CPU at half a core = about 20 s),
+      # so a pod that is being removed can finish its current message.
+      terminationGracePeriodSeconds: 40
+      containers:
+        - name: consumer
+          image: keda-worker:dev
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: AMQP_URL
+              valueFrom:
+                secretKeyRef:
+                  name: rabbitmq-credentials
+                  key: amqp-url
+          resources:
+            requests:
+              # The CPU trigger measures usage as a percentage of this number.
+              cpu: 100m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 128Mi
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
