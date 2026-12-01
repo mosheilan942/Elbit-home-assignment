@@ -150,3 +150,51 @@
 - **Test result:** the caller sent `X-Forwarded-For: 1.2.3.4` and `X-Real-IP: 6.6.6.6`. The app received `X-Real-IP: 192.168.107.1` (the network gateway) and `X-Forwarded-For: 1.2.3.4, 192.168.107.1`.
 - **Why:** _pending_
 - **Trade-off accepted:** _pending_
+
+---
+
+## D17 — Which Kubernetes cluster runs the KEDA part
+
+- **Date / phase:** 2026-12-01 / 4
+- **Context:** Kubernetes runs locally. A kind cluster used for other work already exists on this machine. OrbStack also includes Kubernetes, which was turned off.
+- **Options:**
+  - A: a new kind cluster only for this assignment.
+  - B: reuse the existing kind cluster.
+  - C: OrbStack Kubernetes.
+- **AI recommended:** A
+- **Chosen:** C
+- **Why:** I don't think the reviewer is going to copy my work and rebuild it themselves. It's supposed to be on my local machine, and I'm supposed to show the scale up and down with CPU and with queue busyness.
+- **Trade-off accepted:** _pending_
+
+---
+
+## D6 — Which queue
+
+- **Date / phase:** 2026-12-01 / 4
+- **Context:** The KEDA part needs a third-party queue that KEDA can read. What KEDA counts affects when it treats the work as finished.
+- **Options:**
+  - RabbitMQ: acknowledgments are built in. With the `http` protocol, KEDA can also count unacknowledged messages.
+  - Redis list: simpler. No built-in acknowledgment, and removed items are no longer counted.
+  - Kafka: more setup, and the number of active consumers in a group is limited by the number of partitions.
+- **AI recommended:** RabbitMQ
+- **Chosen:** RabbitMQ, with a time limit. In my words: "let's try RabbitMQ with a limited time window, so we catch on time if we are losing time we don't have."
+- **Time limit (accepted):** 90 minutes of work from the start of the installation. Success: RabbitMQ runs in the cluster, KEDA reads the queue, and a consumer scales from 0 to 1 when a message arrives. If it is missed: stop and decide whether to switch to a Redis list.
+- **Why:** _pending_
+- **Trade-off accepted:** _pending_
+
+---
+
+## D7 — What KEDA scales, and on which signals
+
+- **Date / phase:** 2026-12-01 / 4
+- **Context:** The assignment says: "Implement KEDA on both containers to control the pods in terms of scale up and down." The containers listed just before are an application and a queue application. The assignment contact was asked, and wants at least two scaling signals: one is the number of messages waiting in the queue; for the second he gave the queue's CPU use as an example and said other options are fine. As reported, he did not say whether the broker itself must be scaled. The official RabbitMQ Cluster Operator docs (v2.23.3) support scaling a RabbitMQ cluster only between 0 and its full size.
+- **Options:**
+  - A: two apps with one `ScaledObject` each (a producer on CPU, a consumer on queue length).
+  - B1: one consumer app with two signals (queue length and its own CPU).
+  - B2: B1, plus RabbitMQ switched off and on (0 ↔ 1) through the operator, on a schedule.
+  - C: scale the broker between 1 and N.
+- **AI recommended:** A at first. After the exact requirement text and the operator docs: B2.
+- **Chosen:** B1 first. RabbitMQ off and on is added only if time remains. In my words: "Let's do it with queue length and CPU, and we'll see if we have more time. Then we will do the RabbitMQ off and on."
+- **Consequence:** until that part is added, KEDA scales only the application. The README must explain why the broker is not autoscaled.
+- **Why:** I think it's better to do B, because this is how I understand what the reviewer said, including scenarios like a CPU spike or a lot of requests to the app.
+- **Trade-off accepted:** _pending_
