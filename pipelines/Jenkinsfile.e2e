@@ -1,0 +1,76 @@
+// Job 3 (R3): run both images from Docker Hub, expose Nginx on 127.0.0.1 only,
+// send a request through Nginx and verify the response.
+pipeline {
+    agent any
+    environment {
+        PATH = "/opt/homebrew/bin:${env.PATH}"
+        // The Docker Hub account Jobs 1 and 2 push to. The repositories are public, so pulling needs no login.
+        HUB_USER = 'mosheilan'
+        NET = 'e2e-net'
+        APP = 'e2e-app'
+        PROXY = 'e2e-proxy'
+        PORT = '8088'
+    }
+    stages {
+        stage('Clean up leftovers') {
+            steps {
+                sh 'docker rm -f "$APP" "$PROXY" >/dev/null 2>&1 || true; docker network rm "$NET" >/dev/null 2>&1 || true'
+            }
+        }
+        stage('Pull images') {
+            steps {
+                sh '''
+                    docker pull "$HUB_USER/elbitpythonapp:latest"
+                    docker pull "$HUB_USER/elbitnginxproxyapp:latest"
+                '''
+            }
+        }
+        stage('Run containers') {
+            steps {
+                // The app starts first: Nginx resolves the name "app" once, when it starts.
+                // --group-add 0: the Docker socket inside a container is owned by group 0 (D5).
+                sh '''
+                    docker network create "$NET"
+                    docker run -d --name "$APP" --network "$NET" --network-alias app --group-add 0 -v /var/run/docker.sock:/var/run/docker.sock "$HUB_USER/elbitpythonapp:latest"
+                    docker run -d --name "$PROXY" --network "$NET" -p "127.0.0.1:$PORT:80" "$HUB_USER/elbitnginxproxyapp:latest"
+                '''
+            }
+        }
+        stage('Send request') {
+            steps {
+                // Nginx answers 502 until the app is ready, so retry.
+                sh '''
+                    for i in $(seq 1 30); do
+                        code=$(curl -s -m 2 -o response.json -w '%{http_code}' "http://127.0.0.1:$PORT/containers")
+                        [ "$code" = 200 ] && break
+                        echo "try $i: HTTP $code"; sleep 1
+                    done
+                    [ "$code" = 200 ] || { echo "no HTTP 200 after $i tries"; exit 1; }
+                    jq '{containers: [.containers[].name], request}' response.json
+                '''
+            }
+        }
+        stage('Verify') {
+            steps {
+                // R3 checks: the request went through Nginx, both containers are listed,
+                // and Nginx is published on 127.0.0.1 only (the LAN address must be refused).
+                // `sh` runs with -e, so any failing line fails the job. `!` lines need `|| exit 1`.
+                sh '''
+                    jq -e '.request.client_ip_per_proxy != null' response.json
+                    jq -e --arg APP "$APP" 'any(.containers[]; .name == $APP)' response.json
+                    jq -e --arg PROXY "$PROXY" 'any(.containers[]; .name == $PROXY)' response.json
+                    [ "$(docker port "$PROXY" 80)" = "127.0.0.1:$PORT" ]
+                    ! curl -s -m 2 "http://$(ipconfig getifaddr en0):$PORT/" || exit 1
+                '''
+            }
+        }
+    }
+    post {
+        failure {
+            sh 'docker logs "$PROXY" 2>&1 | tail -20 || true; docker logs "$APP" 2>&1 | tail -20 || true'
+        }
+        always {
+            sh 'docker rm -f "$APP" "$PROXY" >/dev/null 2>&1 || true; docker network rm "$NET" >/dev/null 2>&1 || true'
+        }
+    }
+}
