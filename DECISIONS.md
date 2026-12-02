@@ -255,3 +255,31 @@
   - CPU: we want to measure both the queue length and the CPU, because it makes sense that the limit is 500% of the request.
   - Scale-down window of 150 seconds: shorter than the cooldown, to see time pass between the scale-down and the cooldown period.
 - **Trade-off accepted:** _pending_
+
+---
+
+## D19 — Docker Hub repository names
+
+- **Date / phase:** 2026-12-01 / 3 (preparation)
+- **Context:** Jobs 1 and 2 push images to Docker Hub. Docker accepts only lowercase letters in repository names (checked: a name with capital letters gives "must be lowercase"). The first proposed names were `elbitPythonApp` and `elbitJenkinsapp`. The second image is the Nginx proxy, so "jenkins" in its name could confuse a reader.
+- **Options for the Nginx image:** keep `elbitjenkinsapp` (lowercase), or rename it to say what it is.
+- **AI recommended:** a name that says what the image is, for example `elbitnginxproxy`.
+- **Chosen:** Job 1 (Flask app): `elbitpythonapp`. Job 2 (Nginx proxy): `elbitnginxproxyapp`.
+- **Checked (2026-12-02, outside Jenkins):** a push with the access token created both repositories. Both are public: an anonymous `docker pull` works, so Job 3 does not need to log in.
+- **Why:** _pending_
+- **Trade-off accepted:** _pending_
+
+---
+
+## D1 — Where and how Jenkins runs
+
+- **Date / phase:** 2026-12-02 / 3
+- **Context:** the jobs need the `docker` command and the Job DSL plugin. R3 says the Nginx port must be open only on "the Jenkins machine's localhost". The official Jenkins image has no `docker` command.
+- **Options:**
+  - A: a custom Jenkins image (Dockerfile) with the Docker CLI, plugins and configuration as code (JCasC). It can be rebuilt, but it takes about 1.5 hours more work and is not required.
+  - B: the official Jenkins image with no Dockerfile. Plugins are added by clicks, and the `docker` command is installed by hand inside the container. It is lost if the container is recreated, and the localhost question for Job 3 stays open.
+  - C: Jenkins on the Mac, installed with Homebrew. Jobs use the Mac's `docker` command, and "Jenkins machine's localhost" is the Mac's localhost.
+- **AI recommended:** first A, then C after you questioned why a Dockerfile was needed.
+- **Chosen:** C. Homebrew `jenkins-lts` 2.580.3 (Java 21), run as a `brew services` login agent. It listens only on `127.0.0.1:8080` (checked with `lsof`). Plugins and the Docker Hub credential are set up in the web interface.
+- **Why:** _pending_
+- **Trade-off accepted:** _pending_
