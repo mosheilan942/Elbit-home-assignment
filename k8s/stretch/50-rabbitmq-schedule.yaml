@@ -1,0 +1,30 @@
+# Stretch goal (D7): KEDA switches the RabbitMQ broker off and on by a time schedule.
+# Not part of the normal setup: apply it only to show it, then delete it.
+# The queue can't be the trigger here: with 0 broker pods nobody can read the queue,
+# so a time window (KEDA "cron" scaler) decides when the broker runs.
+# While this is applied, don't re-apply 10-rabbitmq.yaml: its "replicas: 1" would fight KEDA.
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: rabbitmq
+  namespace: keda-demo
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: StatefulSet
+    name: rabbitmq
+  # Values chosen for the demo: 5 minutes on, then off (see D20 in DECISIONS.md).
+  pollingInterval: 10          # seconds between KEDA's checks of the window
+  cooldownPeriod: 50           # seconds after the window ends before 1 -> 0
+  minReplicaCount: 0          # outside the window
+  maxReplicaCount: 1
+  advanced:
+    # Deleting this ScaledObject sets the broker back to its original replica count (1).
+    restoreToOriginalReplicaCount: true
+  triggers:
+    - type: cron
+      metadata:
+        timezone: Asia/Jerusalem          # IANA name, for example Europe/London
+        start: 5-59/10 * * * *              # cron: minute hour day-of-month month day-of-week
+        end: "*/10 * * * *"            # quoted: in YAML a value starting with * is an alias
+        desiredReplicas: "1"  # replicas inside the window

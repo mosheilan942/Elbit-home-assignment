@@ -313,3 +313,28 @@
 - **Chosen:** B.
 - **Why:** _pending_
 - **Trade-off accepted:** _pending_
+
+---
+
+## D20 — Switching the RabbitMQ broker off and on (stretch goal of D7)
+
+- **Date / phase:** 2026-12-02 / 4
+- **Context:** The broker can't be woken by its own queue: with 0 broker pods, nobody can read the queue. So the trigger must be something that works while the broker is off. The main KEDA demo was already rehearsed and pushed, so this work had a time limit (until 21:45) and a rollback plan.
+- **Options for where it lives:**
+  - A: a separate demo file, `k8s/stretch/50-rabbitmq-schedule.yaml`, applied only to show it.
+  - B: part of the normal setup in `k8s/manifests/`, always applied, with a schedule that keeps the broker on whenever a demo might happen.
+- **AI recommended:** A. The normal setup and the main runbook stay unchanged, and an "office hours" window can't switch the broker off during the interview.
+- **Chosen:** A, with a KEDA `cron` trigger on the `rabbitmq` StatefulSet:
+  - `start: 5-59/10 * * * *`, `end: "*/10 * * * *"`, `timezone: Asia/Jerusalem`: on at :05, :15 … :55 and off at :00, :10 … :50 (5 minutes on, 5 off). The first value of `end` was `10-59/10`; it was changed after the first test (see below).
+  - `desiredReplicas: "1"`, `minReplicaCount: 0`, `maxReplicaCount: 1`
+  - `pollingInterval: 10`, `cooldownPeriod: 50`
+  - `restoreToOriginalReplicaCount: true`, so deleting the ScaledObject sets the broker back to 1.
+- **Learned on the way:**
+  - Time zone names are case-sensitive on Linux (`Asia/Jerusalem` exists, `ASIA/JERUSALEM` does not). `start` and `end` must differ.
+  - A new ScaledObject applied outside its window goes to the minimum within seconds, so it is applied inside a window.
+  - KEDA 2.21.1 (`cron_scaler.go`) is "inside the window" only when the **next end comes before the next start**. With `end: 10-59/10` there was no end at :00, so the start at :55 had no effect, and the broker was off from :50 to :05. With `end: "*/10 …"` the windows alternate evenly.
+  - In YAML, a value that starts with `*` is an alias, so `*/10 * * * *` must be quoted. The server dry run caught it.
+- **Test (2026-12-02, first schedule):** the consumer was paused at 0 (`autoscaling.keda.sh/paused-replicas: "0"`) and 5 messages were sent. The broker went off (pod gone, volume `Bound`, producer answered 503). At 21:05:03 KEDA started it again (`triggered by s0-cron-Asia-Jerusalem-…`), and it was ready 13 s later. The queue still held all 5 messages, and the same producer pod answered 202 without a restart. After the consumer was resumed, it drained the queue in 11 s. Deleting the ScaledObject left the broker at 1.
+- **Test (final schedule):** applied inside the window, the broker stayed on. It started at 21:25:04 (window start plus one check). Window end 21:30:00: KEDA marked it inactive at 21:30:09 and set it to 0 at 21:30:50, as designed. In one earlier run (window end 21:20:00), it went to 0 only at 21:24:44; the cause was not found (no other operator log lines, no restarts).
+- **Why:** _pending_
+- **Trade-off accepted:** _pending_

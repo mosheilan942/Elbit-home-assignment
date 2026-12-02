@@ -120,3 +120,34 @@ On 2026-12-01 the same test went 4 → 8 → 10: the CPU step depends on how man
 | Empty the queue | `kubectl --context orbstack -n keda-demo exec rabbitmq-0 -- rabbitmqctl purge_queue tasks` |
 | Start a test from 0 pods | Wait until `watch.sh` shows `0(0)`: about 3.5 min after the queue is empty |
 | ScaledObject not `READY` | `kubectl --context orbstack -n keda-demo describe scaledobject consumer` and the operator log |
+
+## 8. Stretch: switch the broker off and on (D20)
+A KEDA `cron` trigger on the RabbitMQ StatefulSet: on at :05, :15 … :55, off at :00, :10 … :50 plus the 50 s cooldown (Asia/Jerusalem).
+It lives in `k8s/stretch/`, outside the normal setup. Apply it **inside** an on-window (minutes :X5 to :X9): a new ScaledObject outside its window goes to 0 at once.
+
+```sh
+# Keep messages in the queue: pause the consumer at 0
+kubectl --context orbstack -n keda-demo annotate scaledobject consumer autoscaling.keda.sh/paused-replicas=0 --overwrite
+bash k8s/scripts/load.sh 5 1000 0 5
+kubectl --context orbstack apply -f k8s/stretch/50-rabbitmq-schedule.yaml
+
+kubectl --context orbstack -n keda-demo get statefulset rabbitmq -w          # 1 -> 0 -> 1
+# While it is off:
+curl -s -o /dev/null -w '%{http_code}\n' -X POST 'http://127.0.0.1:18000/tasks?wait_ms=1000&cpu_ms=0'   # 503
+kubectl --context orbstack -n keda-demo get pvc data-rabbitmq-0              # still Bound
+# After it is back:
+kubectl --context orbstack -n keda-demo exec rabbitmq-0 -- rabbitmqctl list_queues name messages_ready   # the 5 messages
+
+# Clean up: resume the consumer, delete the schedule (the broker goes back to 1)
+kubectl --context orbstack -n keda-demo annotate scaledobject consumer autoscaling.keda.sh/paused-replicas-
+kubectl --context orbstack delete -f k8s/stretch/50-rabbitmq-schedule.yaml
+```
+While the broker is off, `watch.sh` shows `?` in the queue columns.
+
+Tests of 2026-12-02:
+| Check | Result |
+|---|---|
+| Data | While the broker was off, the volume stayed `Bound` and the producer answered 503. After the restart, all 5 messages were still in the queue, and the same producer pod answered 202 without a restart |
+| On | 21:05:03 and 21:25:04: the window start plus up to one 10 s check (event `Scaled apps/v1.StatefulSet keda-demo/rabbitmq from 0 to 1, triggered by s0-cron-…`). Ready about 13 s later |
+| Off, as designed | Window end 21:30:00: `Active False/ScalerCooldown` at 21:30:09, last active 21:29:59, broker 0 at 21:30:50 (+ 50 s cooldown) |
+| Off, late (once) | Window end 21:20:00: broker 0 only at 21:24:44. The KEDA operator logged nothing else in between; the cause was not found. If it happens in the demo, say so and show `kubectl describe scaledobject rabbitmq` |

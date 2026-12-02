@@ -61,7 +61,7 @@ RabbitMQ is not autoscaled, for two reasons:
 1. **It holds state.** Adding pods (horizontal scaling) only helps if the pods share the work. A second plain RabbitMQ pod would be a separate broker with its own queues: messages would be split between two brokers, and KEDA would read only one of them. Scaling the broker out needs RabbitMQ clustering with replicated (quorum) queues. Without that, the only option is vertical scaling: more CPU and memory for the one pod.
 2. **Scaling it to zero is a catch-22.** With 0 broker pods, the producer can't publish (it returns 503), and KEDA's queue trigger can't read the queue, so no queue signal could ever wake the system up again. The broker would need a different trigger, such as a time schedule (KEDA `cron`).
 
-Instead, KEDA scales the consumer on two signals, queue length and CPU, as the assignment contact asked. Switching the broker off and on with a `cron` trigger was planned as an extra (D7) and was not done because of time.
+Instead, KEDA scales the consumer on two signals, queue length and CPU, as the assignment contact asked. The broker gets a time schedule, kept in a separate demo file that is not part of the normal setup ([`k8s/stretch/50-rabbitmq-schedule.yaml`](k8s/stretch/50-rabbitmq-schedule.yaml), D20). A KEDA `cron` trigger switches it off and on. Messages saved before the shutdown are still in the queue after it, because the queue is durable, the messages are persistent and the volume stays. While it is off, the producer answers 503. See section 8 of [`k8s/DEMO.md`](k8s/DEMO.md).
 
 ## Repository layout
 ```
@@ -72,6 +72,7 @@ pipelines/          Jenkinsfile.app (R1), Jenkinsfile.nginx (R2), Jenkinsfile.e2
 k8s/app/            producer and consumer (one image, two commands), tests, Dockerfile
 k8s/manifests/      namespace, RabbitMQ, producer, consumer, ScaledObject (applied in file order)
 k8s/scripts/        create-rabbitmq-secret.sh, load.sh, watch.sh
+k8s/stretch/        broker off/on schedule (KEDA cron), applied only for the demo
 k8s/DEMO.md         KEDA runbook
 DECISIONS.md        decision log
 ```
