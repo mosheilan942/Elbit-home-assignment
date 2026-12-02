@@ -283,3 +283,33 @@
 - **Chosen:** C. Homebrew `jenkins-lts` 2.580.3 (Java 21), run as a `brew services` login agent. It listens only on `127.0.0.1:8080` (checked with `lsof`). Plugins and the Docker Hub credential are set up in the web interface.
 - **Why:** _pending_
 - **Trade-off accepted:** _pending_
+
+---
+
+## D2 — Job DSL script security
+
+- **Date / phase:** 2026-12-02 / 3
+- **Context:** Job DSL runs Groovy code with full access to Jenkins. By default, Jenkins script security blocks a DSL script until an administrator approves it.
+- **Options:**
+  - A: turn script security off for Job DSL (one checkbox). This is the fastest, but any edit to `seed.groovy` runs without review.
+  - B: keep it on. An administrator approves `seed.groovy` in "In-process Script Approval". The approval covers the exact text (a hash), so each edit needs a new approval.
+  - C: run the DSL in the Groovy sandbox, with the Authorize Project plugin to choose which user the seed job runs as. This is the most correct, and it takes the most setup.
+- **AI recommended:** B. It costs one click per edit and keeps the security check.
+- **Chosen:** B.
+- **Why:** _pending_
+- **Trade-off accepted:** _pending_
+
+---
+
+## D3 — How the jobs chain
+
+- **Date / phase:** 2026-12-02 / 3
+- **Context:** Job 3 needs the images from Jobs 1 and 2. The demo should show the full flow.
+- **Options:**
+  - A: run each job by hand.
+  - B: upstream triggers defined in `seed.groovy`. Job 2 starts when Job 1 succeeds, and Job 3 starts when Job 2 succeeds. Job 3 uses the `latest` tag.
+  - C: Job 3 takes the exact image tags as parameters and is started from Jobs 1 and 2 with `build job:`. It tests exactly what was built, but needs more code.
+- **AI recommended:** B. One click on Job 1 shows the whole chain.
+- **Chosen:** B.
+- **Why:** _pending_
+- **Trade-off accepted:** _pending_
