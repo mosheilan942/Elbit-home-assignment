@@ -7,8 +7,8 @@
 CLAUDE.md
 .claude/
 
-# Personal demo speaking notes (commands are in k8s/DEMO.md)
-DEMO-NOTES.md
+# Personal demo speaking notes, English and Hebrew (commands are in k8s/DEMO.md)
+DEMO-NOTES*.md
 
 # Python
 __pycache__/
