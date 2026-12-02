@@ -7,6 +7,9 @@
 CLAUDE.md
 .claude/
 
+# Personal demo speaking notes (commands are in k8s/DEMO.md)
+DEMO-NOTES.md
+
 # Python
 __pycache__/
 *.pyc
